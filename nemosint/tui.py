@@ -5,6 +5,7 @@ from textual.app import App, ComposeResult
 from textual.containers import Horizontal, VerticalScroll
 from textual.widgets import Button, Footer, Input, Label, RichLog, Select, Switch
 
+from . import __version__
 from .config import MODEL_EFFORTS, NVIDIA_MODELS, load_config
 from .research import research
 
@@ -27,7 +28,7 @@ class ResearchApp(App):
 
     def compose(self) -> ComposeResult:
         with VerticalScroll():
-            yield Label("nemOSINT / v0.0.1", id="brand")
+            yield Label(f"nemOSINT / v{__version__}", id="brand")
             yield Label("Public-source research with NVIDIA NIM and DuckDuckGo", id="intro")
             yield Label("Publication topic")
             yield Input(placeholder="Solar energy storage", id="topic")
@@ -42,7 +43,7 @@ class ResearchApp(App):
                 yield Label("Reasoning")
                 yield Switch(id="reasoning")
                 yield Button("Run research", id="run")
-            yield Label("Ready · GovInfo / arXiv / AP News", id="state")
+            yield Label("Ready · GovInfo / arXiv / AP News", id="state", markup=False)
             yield RichLog(id="results", wrap=True, markup=False)
         yield Footer()
 

@@ -6,7 +6,7 @@ import re
 from typing import Any, AsyncIterator
 from urllib.parse import urlparse
 
-from openai import AsyncOpenAI
+from openai import APIStatusError, AsyncOpenAI
 
 from .config import BOLT_MODEL, LIGHTNING_MODEL, MODEL_EFFORTS, NemOSINTConfig
 from .public_search import PUBLIC_SEARCH_SKILLS
@@ -39,6 +39,7 @@ class NemotronClient:
     def __init__(self, config: NemOSINTConfig, client: Any = None) -> None:
         self.config = config
         self._injected_client = client
+        self.planning_notice: str | None = None
 
     def _has_usable_endpoint(self) -> bool:
         if self._injected_client is not None:
@@ -115,6 +116,7 @@ class NemotronClient:
 
     async def choose_public_skills(self, topic: str) -> tuple[list[str], bool]:
         """Select public publication catalogs using a fixed vocabulary."""
+        self.planning_notice = None
         fallback = list(PUBLIC_SEARCH_SKILLS)
         if not self._has_usable_endpoint():
             return fallback, False
@@ -127,10 +129,21 @@ class NemotronClient:
             reply = await self._chat(system, topic, max_tokens=128)
             payload = json.loads(reply)
             choices = payload["skills"]
-            if not isinstance(choices, list) or not choices:
-                return fallback, False
-            if any(choice not in PUBLIC_SEARCH_SKILLS for choice in choices):
-                return fallback, False
-            return list(dict.fromkeys(choices)), True
+            if isinstance(choices, list) and choices and all(
+                choice in PUBLIC_SEARCH_SKILLS for choice in choices
+            ):
+                return list(dict.fromkeys(choices)), True
+        except APIStatusError as exc:
+            if exc.status_code == 401:
+                self.planning_notice = "NVIDIA NIM rejected the API key."
+            elif exc.status_code == 403:
+                self.planning_notice = "NVIDIA NIM denied access to the selected model (HTTP 403)."
+            else:
+                self.planning_notice = f"NVIDIA NIM request failed (HTTP {exc.status_code})."
+        except (ValueError, KeyError, TypeError):
+            pass
         except Exception:
-            return fallback, False
+            self.planning_notice = "Could not complete the NVIDIA NIM request."
+        if self.planning_notice is None:
+            self.planning_notice = "The model returned an invalid catalog plan."
+        return fallback, False
