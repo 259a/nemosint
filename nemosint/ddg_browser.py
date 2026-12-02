@@ -70,7 +70,7 @@ def _normalize_dedupe_key(url: str) -> str:
 
 def _detect_challenge(html_text: str, status_code: int | None = None) -> str | None:
     """Detect anti-bot / CAPTCHA pages without attempting any bypass."""
-    if status_code in (403, 429, 503):
+    if status_code in (403, 429):
         return f"http_{status_code}"
     lower = html_text.lower()
     for marker in _CHALLENGE_MARKERS:
@@ -237,6 +237,8 @@ class DDGBrowserSearcher:
         hits, pw_unavailable_reason = await self._search_playwright(clean_queries, limit, seen_urls)
 
         if pw_unavailable_reason is not None:
+            self._log("ddg_browser_unavailable", "Could not start Playwright Chromium",
+                      {"reason": pw_unavailable_reason})
             if self.config.allow_http_fallback:
                 self._log(
                     "ddg_fallback",
@@ -331,6 +333,10 @@ class DDGBrowserSearcher:
                                 )
                                 break
 
+                            if status is not None and status >= 400:
+                                self._log("ddg_error", "DuckDuckGo returned an HTTP error",
+                                          {"query": query, "http_status": status})
+                                continue
                             parsed = parse_ddg_html(html_text)
                             if not parsed:
                                 # Retry once against static HTML endpoint if JS view produced no nodes.
@@ -346,6 +352,10 @@ class DDGBrowserSearcher:
                                         {"query": query, "reason": challenge, "url": html_url},
                                     )
                                     break
+                                if html_status is not None and html_status >= 400:
+                                    self._log("ddg_error", "DuckDuckGo returned an HTTP error",
+                                              {"query": query, "http_status": html_status})
+                                    continue
                                 parsed = parse_ddg_html(html_text)
 
                             hits.extend(self._collect_hits(query, parsed, limit, seen_urls))
@@ -353,12 +363,12 @@ class DDGBrowserSearcher:
                             self._log(
                                 "ddg_error",
                                 "Playwright query failed",
-                                {"query": query, "error": f"{type(exc).__name__}: {exc}"},
+                                {"query": query, "error": type(exc).__name__},
                             )
                 finally:
                     await browser.close()
         except Exception as exc:
-            return [], f"{type(exc).__name__}: {exc}"
+            return [], type(exc).__name__
 
         return hits, None
 
@@ -401,7 +411,7 @@ class DDGBrowserSearcher:
                     self._log(
                         "ddg_error",
                         "DuckDuckGo HTTP fallback query failed",
-                        {"query": query, "error": f"{type(exc).__name__}: {exc}"},
+                        {"query": query, "error": type(exc).__name__},
                     )
         return hits
 
@@ -424,7 +434,7 @@ class DDGBrowserSearcher:
                     self._log(
                         "ddg_excerpt_error",
                         "Failed fetching page excerpt",
-                        {"url": hit.url, "error": f"{type(exc).__name__}: {exc}"},
+                        {"url": hit.url, "error": type(exc).__name__},
                     )
 
         async with httpx.AsyncClient(timeout=timeout, follow_redirects=True, headers=headers) as client:

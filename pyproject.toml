@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nemosint"
-version = "0.0.1"
+version = "0.0.2"
 description = "Agentic public-source research harness for NVIDIA NIM and DuckDuckGo"
 readme = "README.md"
 requires-python = ">=3.11"
